@@ -71,6 +71,14 @@ class ConfigMigrationTest {
     }
 
     @Test
+    void untouchedOldDefaultsTakeTheNewDefault() throws Exception {
+        String out = ConfigMigration.migrate(DEFAULTS, "limits:\n  max: 2500\n", Map.of(), Set.of(), Map.of("limits.max", 2500));
+        assertEquals(5, load(out).getInt("limits\u0001max"));
+        out = ConfigMigration.migrate(DEFAULTS, "limits:\n  max: 900\n", Map.of(), Set.of(), Map.of("limits.max", 2500));
+        assertEquals(900, load(out).getInt("limits\u0001max"));
+    }
+
+    @Test
     void readsVersion() {
         assertEquals(0, ConfigMigration.version("a: 1\n"));
         assertEquals(3, ConfigMigration.version("x: 1\nconfig-version: 3\n"));

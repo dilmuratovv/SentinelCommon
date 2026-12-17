@@ -54,6 +54,15 @@ public final class ConfigMigration {
      */
     public static String migrate(String defaults, String old, Map<String, String> renames, Set<String> openMaps)
             throws InvalidConfigurationException {
+        return migrate(defaults, old, renames, openMaps, Map.of());
+    }
+
+    /**
+     * Like {@link #migrate(String, String, Map, Set)}; a key (new path) listed in {@code oldDefaults} whose old value
+     * is still the old default gets the new default instead (a tuned default reaches servers that never changed it).
+     */
+    public static String migrate(String defaults, String old, Map<String, String> renames, Set<String> openMaps,
+                                 Map<String, Object> oldDefaults) throws InvalidConfigurationException {
         YamlConfiguration out = yaml();
         out.loadFromString(defaults);
         YamlConfiguration in = yaml();
@@ -73,6 +82,8 @@ public final class ConfigMigration {
             String to = rename(path, renames);
             if (to == null || to.equals("config-version")) continue;
             if (out.isConfigurationSection(to) || blockedByValue(out, to)) continue;
+            Object was = oldDefaults.get(to.replace(SEP, '.'));
+            if (was != null && String.valueOf(was).equals(String.valueOf(in.get(path))) && out.contains(to)) continue;
             out.set(to, in.get(path));
         }
         out.set("config-version", VERSION);
@@ -106,6 +117,11 @@ public final class ConfigMigration {
      * current one, then reloads the plugin's config. Returns what was done, for the log (null: nothing).
      */
     public static String run(JavaPlugin plugin, Map<String, String> renames, Set<String> openMaps) {
+        return run(plugin, renames, openMaps, Map.of());
+    }
+
+    /** See {@link #migrate(String, String, Map, Set, Map)} for {@code oldDefaults}. */
+    public static String run(JavaPlugin plugin, Map<String, String> renames, Set<String> openMaps, Map<String, Object> oldDefaults) {
         File file = new File(plugin.getDataFolder(), "config.yml");
         if (!file.isFile()) { plugin.saveDefaultConfig(); return null; }
         try (InputStream in = plugin.getResource("config.yml")) {
@@ -116,7 +132,7 @@ public final class ConfigMigration {
                 ConfigUpdate.run(plugin, openMaps);
                 return null;
             }
-            String migrated = migrate(defaults, live, renames, openMaps);
+            String migrated = migrate(defaults, live, renames, openMaps, oldDefaults);
             File old = new File(plugin.getDataFolder(), "config.old.yml");
             if (!old.exists()) Files.copy(file.toPath(), old.toPath(), StandardCopyOption.COPY_ATTRIBUTES);
             File tmp = new File(plugin.getDataFolder(), "config.yml.tmp");
